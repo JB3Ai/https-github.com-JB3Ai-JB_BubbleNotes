@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import {
   AppConfig,
   BubbleCategory,
+  BubbleMaterialStyle,
   CategoryMap,
   DriftSpeedPreset,
 } from '../types';
-import { CATEGORIES, DEFAULT_APP_CONFIG } from '../constants';
+import { CATEGORIES, DEFAULT_APP_CONFIG, MATERIAL_STYLE_PRESETS } from '../constants';
 import { soundFx } from '../audio/soundEffects';
 import {
   X,
@@ -19,6 +20,7 @@ import {
   Check,
   Sliders,
   Sparkles,
+  Flame,
 } from 'lucide-react';
 
 interface SettingsModalProps {
@@ -38,7 +40,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateConfig,
   onResetSampleNotes,
 }) => {
-  const [activeTab, setActiveTab] = useState<'categories' | 'workflow'>('categories');
+  const [activeTab, setActiveTab] = useState<'workflow' | 'categories'>('workflow');
   const [draftConfig, setDraftConfig] = useState<AppConfig>(config);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(soundFx.isEnabled());
   const [confirmResetNotes, setConfirmResetNotes] = useState<boolean>(false);
@@ -109,6 +111,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     soundFx.playSquish();
   };
 
+  const handleSetMaterialStyle = (materialStyle: BubbleMaterialStyle) => {
+    const updated: AppConfig = { ...draftConfig, materialStyle };
+    setDraftConfig(updated);
+    onUpdateConfig(updated);
+    soundFx.playPop(1.15);
+  };
+
+  const handleToggleThermalPulse = () => {
+    const next = !draftConfig.thermalPulse;
+    const updated: AppConfig = { ...draftConfig, thermalPulse: next };
+    setDraftConfig(updated);
+    onUpdateConfig(updated);
+    if (next) {
+      soundFx.playBounce(0.75);
+    } else {
+      soundFx.playSquish();
+    }
+  };
+
   const handleToggleHints = () => {
     const updated: AppConfig = {
       ...draftConfig,
@@ -165,6 +186,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Navigation Tabs */}
         <div className="px-6 pt-3 pb-2 border-b border-white/10 flex items-center gap-2">
           <button
+            id="tab-settings-workflow"
+            type="button"
+            onClick={() => setActiveTab('workflow')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeTab === 'workflow'
+                ? 'bg-white/15 text-white'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5 text-violet-400" />
+            <span>Material & Workflow</span>
+          </button>
+          <button
             id="tab-settings-categories"
             type="button"
             onClick={() => setActiveTab('categories')}
@@ -176,19 +210,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             <Tag className="w-3.5 h-3.5 text-cyan-400" />
             <span>Categories</span>
-          </button>
-          <button
-            id="tab-settings-workflow"
-            type="button"
-            onClick={() => setActiveTab('workflow')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-              activeTab === 'workflow'
-                ? 'bg-white/15 text-white'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5 text-violet-400" />
-            <span>Workflow & Motion</span>
           </button>
         </div>
 
@@ -267,6 +288,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </>
           ) : (
             <div className="space-y-5">
+              {/* 3D Bubble Material Style Switcher */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-medium text-white">
+                    <Sparkles className="w-4 h-4 text-cyan-400" />
+                    <span>3D Orb Material Style</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400">Applies live</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {MATERIAL_STYLE_PRESETS.map((preset) => {
+                    const selected = (draftConfig.materialStyle || 'iridescent-metal') === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        id={`btn-material-${preset.id}`}
+                        type="button"
+                        onClick={() => handleSetMaterialStyle(preset.id)}
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                          selected
+                            ? 'bg-cyan-500/15 border-cyan-400 text-white'
+                            : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <span
+                          className="w-9 h-9 rounded-full shrink-0 border border-white/25"
+                          style={{ background: preset.swatchStyle }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                            <span className="truncate">{preset.name}</span>
+                            {selected && <Check className="w-3.5 h-3.5 text-cyan-300 shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-slate-400 truncate">{preset.subtitle}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Merge / Join Policy */}
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-medium text-white">
@@ -364,6 +426,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Thermal Pulse */}
+              <div
+                className={`flex items-center justify-between p-3.5 rounded-2xl border transition-colors ${
+                  draftConfig.thermalPulse
+                    ? 'bg-orange-500/12 border-orange-400/40'
+                    : 'bg-white/[0.03] border-white/10'
+                }`}
+              >
+                <div className="flex items-center gap-3 pr-3">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
+                      draftConfig.thermalPulse
+                        ? 'bg-orange-500/20 border-orange-400/40 text-orange-300'
+                        : 'bg-white/[0.04] border-white/10 text-slate-400'
+                    }`}
+                  >
+                    <Flame className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-white">Thermal Pulse</span>
+                      {draftConfig.thermalPulse && (
+                        <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-400/30">
+                          Heated
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                      Energizes convective currents, raising bubble drift velocity, turbulence, and heated plinth glow
+                    </div>
+                  </div>
+                </div>
+                <button
+                  id="btn-toggle-thermal-pulse"
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(draftConfig.thermalPulse)}
+                  aria-label="Toggle Thermal Pulse"
+                  onClick={handleToggleThermalPulse}
+                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 cursor-pointer ${
+                    draftConfig.thermalPulse ? 'bg-orange-500' : 'bg-slate-800'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${
+                      draftConfig.thermalPulse ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
 
               {/* Toggles */}

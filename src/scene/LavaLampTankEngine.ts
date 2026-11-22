@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BubbleColorId, BubbleNote, DriftSpeedPreset } from '../types';
+import { BubbleColorId, BubbleMaterialStyle, BubbleNote, DriftSpeedPreset } from '../types';
 import {
   IMPORTANCE_LEVELS,
   calculateDynamicBubbleRadius,
@@ -85,9 +85,11 @@ interface LavaOrbEntity {
   squishScale: THREE.Vector3;
   squishVel: THREE.Vector3;
 
-  // Birth / filter opacity
+  // Birth / filter opacity & active material baseline
   spawnScale: number;
   opacity: number;
+  baseOuterOpacity: number;
+  baseCoreEmissive: number;
   isDragging: boolean;
   shaderUniforms: { uTime: { value: number }; uSquishPulse: { value: number } };
 }
@@ -266,6 +268,9 @@ export class LavaLampTankEngine {
   private activeCategoryFilter: string | null = null;
   private mergeSameCategoryOnly = true;
   private driftSpeedMultiplier = 1.0;
+  private thermalPulse = false;
+  private heatIntensity = 0;
+  private materialStyle: BubbleMaterialStyle = 'iridescent-metal';
   private pendingSplitPositions = new Map<string, { x: number; y: number; z: number; angle: number }>();
 
   // Lifecycle & callbacks
@@ -709,7 +714,7 @@ export class LavaLampTankEngine {
     const initWanderAngle = splitSpawn ? splitSpawn.angle : Math.random() * Math.PI * 2;
     const initCruiseSpeed = 0.22 + Math.random() * 0.12;
 
-    return {
+    const orb: LavaOrbEntity = {
       note,
       group,
       outerShell,
@@ -740,9 +745,14 @@ export class LavaLampTankEngine {
       squishVel: new THREE.Vector3(0, 0, 0),
       spawnScale: 0.01,
       opacity: 1,
+      baseOuterOpacity: 0.44,
+      baseCoreEmissive: 0.62,
       isDragging: false,
       shaderUniforms,
     };
+
+    this.applyMaterialStyleToOrb(orb);
+    return orb;
   }
 
   private pixelToWorldRadius(px: number): number {
@@ -794,10 +804,116 @@ export class LavaLampTankEngine {
     this.activeCategoryFilter = category;
   }
 
-  public setConfig(opts: { mergeSameCategoryOnly: boolean; driftSpeed: DriftSpeedPreset }) {
+  public setConfig(opts: {
+    mergeSameCategoryOnly: boolean;
+    driftSpeed: DriftSpeedPreset;
+    materialStyle?: BubbleMaterialStyle;
+    thermalPulse?: boolean;
+  }) {
     this.mergeSameCategoryOnly = opts.mergeSameCategoryOnly;
     this.driftSpeedMultiplier =
       opts.driftSpeed === 'ultra-slow' ? 0.62 : opts.driftSpeed === 'gentle' ? 1.45 : 1.0;
+    if (opts.thermalPulse !== undefined) {
+      this.thermalPulse = opts.thermalPulse;
+    }
+
+    if (opts.materialStyle && opts.materialStyle !== this.materialStyle) {
+      this.materialStyle = opts.materialStyle;
+      this.orbs.forEach((orb) => this.applyMaterialStyleToOrb(orb));
+    }
+  }
+
+  private applyMaterialStyleToOrb(orb: LavaOrbEntity) {
+    const theme = getBubbleTheme(orb.note);
+    const style = this.materialStyle;
+
+    if (style === 'molten-wax') {
+      orb.outerMaterial.color.set(theme.color);
+      orb.outerMaterial.metalness = 0.04;
+      orb.outerMaterial.roughness = 0.34;
+      orb.outerMaterial.iridescence = 0.12;
+      orb.outerMaterial.clearcoat = 0.65;
+      orb.outerMaterial.clearcoatRoughness = 0.22;
+      orb.outerMaterial.envMapIntensity = 0.85;
+      orb.outerMaterial.depthWrite = true;
+      orb.baseOuterOpacity = 0.88;
+
+      orb.coreMaterial.emissive.set(theme.color);
+      orb.coreMaterial.metalness = 0.0;
+      orb.coreMaterial.roughness = 0.6;
+      orb.baseCoreEmissive = 0.96;
+
+      orb.equatorCollar.visible = false;
+      orb.crownLens.visible = false;
+    } else if (style === 'frosted-glass') {
+      orb.outerMaterial.color.set('#0f172a');
+      orb.outerMaterial.metalness = 0.14;
+      orb.outerMaterial.roughness = 0.52;
+      orb.outerMaterial.iridescence = 0.32;
+      orb.outerMaterial.clearcoat = 0.22;
+      orb.outerMaterial.clearcoatRoughness = 0.45;
+      orb.outerMaterial.envMapIntensity = 0.95;
+      orb.outerMaterial.depthWrite = false;
+      orb.baseOuterOpacity = 0.56;
+
+      orb.coreMaterial.emissive.set(theme.accentColor);
+      orb.coreMaterial.metalness = 0.22;
+      orb.coreMaterial.roughness = 0.22;
+      orb.baseCoreEmissive = 1.15;
+
+      orb.collarMaterial.color.set('#475569');
+      orb.collarMaterial.emissive.set(theme.color);
+      orb.collarMaterial.emissiveIntensity = 0.35;
+      orb.equatorCollar.visible = true;
+      orb.crownLens.visible = true;
+    } else if (style === 'bioluminescent') {
+      orb.outerMaterial.color.set(theme.accentColor);
+      orb.outerMaterial.metalness = 0.08;
+      orb.outerMaterial.roughness = 0.14;
+      orb.outerMaterial.iridescence = 0.85;
+      orb.outerMaterial.iridescenceIOR = 1.28;
+      orb.outerMaterial.clearcoat = 0.95;
+      orb.outerMaterial.clearcoatRoughness = 0.08;
+      orb.outerMaterial.envMapIntensity = 1.25;
+      orb.outerMaterial.depthWrite = false;
+      orb.baseOuterOpacity = 0.34;
+
+      orb.coreMaterial.emissive.set(theme.color);
+      orb.coreMaterial.metalness = 0.05;
+      orb.coreMaterial.roughness = 0.32;
+      orb.baseCoreEmissive = 0.94;
+
+      orb.equatorCollar.visible = false;
+      orb.crownLens.visible = true;
+    } else {
+      // 'iridescent-metal' default
+      orb.outerMaterial.color.set(theme.metalTint);
+      orb.outerMaterial.metalness = 0.78;
+      orb.outerMaterial.roughness = 0.10;
+      orb.outerMaterial.iridescence = 1.0;
+      orb.outerMaterial.iridescenceIOR = 1.38;
+      orb.outerMaterial.clearcoat = 1.0;
+      orb.outerMaterial.clearcoatRoughness = 0.05;
+      orb.outerMaterial.envMapIntensity = 1.45;
+      orb.outerMaterial.depthWrite = false;
+      orb.baseOuterOpacity = 0.44;
+
+      orb.coreMaterial.emissive.set(theme.color);
+      orb.coreMaterial.metalness = 0.18;
+      orb.coreMaterial.roughness = 0.38;
+      orb.baseCoreEmissive = 0.62;
+
+      orb.collarMaterial.color.set(theme.accentColor);
+      orb.collarMaterial.emissive.set(theme.auroraSecondary);
+      orb.collarMaterial.emissiveIntensity = 0.25;
+      orb.equatorCollar.visible = true;
+      orb.crownLens.visible = true;
+    }
+
+    orb.outerMaterial.opacity = orb.baseOuterOpacity * orb.opacity;
+    orb.outerMaterial.needsUpdate = true;
+    orb.coreMaterial.needsUpdate = true;
+    orb.collarMaterial.needsUpdate = true;
   }
 
   public registerSplitPosition(sourceId: string, newId: string) {
@@ -912,6 +1028,7 @@ export class LavaLampTankEngine {
           existing.collarMaterial.color.set(nextTheme.accentColor);
           existing.collarMaterial.emissive.set(nextTheme.auroraSecondary);
           (existing.videoRing.material as THREE.MeshBasicMaterial).color.set(nextTheme.accentColor);
+          this.applyMaterialStyleToOrb(existing);
         }
 
         updated.push(existing);
@@ -1268,31 +1385,56 @@ export class LavaLampTankEngine {
     this.camera.position.copy(this.cameraCurrentPos);
     this.camera.lookAt(this.cameraLookTarget);
 
-    // 2. Barely-perceptible liquid glow breath inside orb cores
+    // Smoothly ramp thermal heat intensity up/down when Thermal Pulse is toggled
+    this.heatIntensity = THREE.MathUtils.damp(
+      this.heatIntensity,
+      this.thermalPulse ? 1 : 0,
+      2.2,
+      dt
+    );
+
+    // 2. Liquid glow breath inside orb cores (accelerates gently when heated)
+    const coreScrollBoost = 1 + this.heatIntensity * 2.5;
     this.auroraTextures.forEach((tex) => {
-      tex.offset.x = (tex.offset.x + dt * 0.002) % 1;
-      tex.offset.y = (tex.offset.y + dt * 0.001) % 1;
+      tex.offset.x = (tex.offset.x + dt * 0.002 * coreScrollBoost) % 1;
+      tex.offset.y = (tex.offset.y + dt * 0.001 * coreScrollBoost) % 1;
     });
 
-    // Update shader clocks
+    // Update shader clocks & membrane thermal pulse
     for (let i = 0; i < this.orbs.length; i++) {
-      this.orbs[i].shaderUniforms.uTime.value = this.elapsed + i * 1.3;
+      this.orbs[i].shaderUniforms.uTime.value =
+        this.elapsed * (1 + this.heatIntensity * 0.85) + i * 1.3;
+      this.orbs[i].shaderUniforms.uSquishPulse.value = this.heatIntensity * 0.75;
     }
 
-    // Gentle plinth glow breath
+    // Gentle plinth glow breath — warms from cool cyan to heated amber-coral under Thermal Pulse
     if (this.plinthEmitterMat) {
-      this.plinthEmitterMat.emissiveIntensity = 1.2 + Math.sin(this.elapsed * 0.65) * 0.22;
+      const coolColor = _vecA.set(0x22 / 255, 0xd3 / 255, 0xee / 255);
+      const hotColor = _vecB.set(0xf9 / 255, 0x73 / 255, 0x16 / 255);
+      this.plinthEmitterMat.color.setRGB(
+        THREE.MathUtils.lerp(coolColor.x, hotColor.x, this.heatIntensity),
+        THREE.MathUtils.lerp(coolColor.y, hotColor.y, this.heatIntensity),
+        THREE.MathUtils.lerp(coolColor.z, hotColor.z, this.heatIntensity)
+      );
+      this.plinthEmitterMat.emissive.copy(this.plinthEmitterMat.color);
+      this.plinthEmitterMat.emissiveIntensity =
+        1.2 +
+        this.heatIntensity * 1.05 +
+        Math.sin(this.elapsed * (0.65 + this.heatIntensity * 1.9)) * (0.22 + this.heatIntensity * 0.25);
     }
 
-    // 3. Update instanced suspended dust motes (barely breathing so bubbles are the clear slow-moving focus)
+    // 3. Update instanced suspended dust motes (rise slightly faster with convective heat)
+    const moteHeatBoost = 1 + this.heatIntensity * 2.4;
     for (let i = 0; i < this.ambientPearls.length; i++) {
       const p = this.ambientPearls[i];
-      p.y += p.speed * dt;
+      p.y += p.speed * moteHeatBoost * dt;
       if (p.y > this.worldHalfH + 1.0) {
         p.y = -this.worldHalfH - 1.0;
         p.x = (Math.random() - 0.5) * this.worldHalfW * 2;
       }
-      const swayX = Math.sin(this.elapsed * 0.08 + p.phase) * 0.06;
+      const swayX =
+        Math.sin(this.elapsed * (0.08 + this.heatIntensity * 0.35) + p.phase) *
+        (0.06 + this.heatIntensity * 0.10);
       _dummyObj.position.set(p.x + swayX, p.y, p.z);
       _dummyObj.scale.setScalar(p.scale);
       _dummyObj.updateMatrix();
@@ -1364,28 +1506,29 @@ export class LavaLampTankEngine {
         finalRadius * orb.squishScale.z
       );
 
-      // Slow ambient rotation of inner core & meniscus collar
-      orb.innerCore.rotation.y += dt * 0.06;
-      orb.innerCore.rotation.x += dt * 0.025;
-      orb.equatorCollar.rotation.y += dt * 0.045;
-      orb.equatorCollar.rotation.z = Math.sin(this.elapsed * 0.14 + orb.swirlPhase) * 0.35;
+      // Slow ambient rotation of inner core & meniscus collar (energized slightly under Thermal Pulse)
+      const spinBoost = 1 + this.heatIntensity * 1.1;
+      orb.innerCore.rotation.y += dt * 0.06 * spinBoost;
+      orb.innerCore.rotation.x += dt * 0.025 * spinBoost;
+      orb.equatorCollar.rotation.y += dt * 0.045 * spinBoost;
+      orb.equatorCollar.rotation.z = Math.sin(this.elapsed * (0.14 + this.heatIntensity * 0.28) + orb.swirlPhase) * 0.35;
       if (orb.todayRing.visible) {
-        orb.todayRing.rotation.z += dt * 0.10;
+        orb.todayRing.rotation.z += dt * 0.10 * spinBoost;
       }
       if (orb.videoRing.visible) {
-        orb.videoRing.rotation.y -= dt * 0.08;
+        orb.videoRing.rotation.y -= dt * 0.08 * spinBoost;
       }
 
       // Filter & deadline gentle luminance
       const isFilteredOut =
         this.activeCategoryFilter !== null && orb.note.category !== this.activeCategoryFilter;
       orb.opacity = THREE.MathUtils.damp(orb.opacity, isFilteredOut ? 0.20 : 1.0, 5.0, dt);
-      orb.outerMaterial.opacity = 0.44 * orb.opacity;
+      orb.outerMaterial.opacity = orb.baseOuterOpacity * orb.opacity;
       const deadlineInfo = getDeadlineInfo(orb.note.deadline);
       const urgencyGlow =
         deadlineInfo.urgencyLevel >= 3
-          ? 0.85 + Math.sin(this.elapsed * 1.4 + orb.thermalPhase) * 0.18
-          : 0.62;
+          ? orb.baseCoreEmissive + 0.25 + Math.sin(this.elapsed * 1.4 + orb.thermalPhase) * 0.18
+          : orb.baseCoreEmissive + this.heatIntensity * 0.16;
       orb.coreMaterial.emissiveIntensity = urgencyGlow * orb.opacity;
 
       if (!orb.isDragging) {
@@ -1393,31 +1536,47 @@ export class LavaLampTankEngine {
         const boundTop = Math.max(1.0, this.worldHalfH - finalRadius - 0.6);
         const boundBottom = -this.worldHalfH + finalRadius + 0.55;
 
-        // Smooth continuous curved wandering across the entire screen
-        const turnRate =
+        // Smooth continuous curved wandering + Thermal Pulse convective turbulence
+        const calmTurnRate =
           Math.sin(this.elapsed * 0.17 + orb.thermalPhase) * 0.22 +
           Math.cos(this.elapsed * 0.09 + orb.swirlPhase) * 0.14;
-        orb.wanderAngle += turnRate * dt;
+        const turbulentEddy =
+          this.heatIntensity *
+          (Math.sin(this.elapsed * 0.72 + orb.thermalPhase * 1.7) * 0.58 +
+            Math.cos(this.elapsed * 1.15 + orb.swirlPhase * 2.1) * 0.36);
+        orb.wanderAngle += (calmTurnRate + turbulentEddy) * dt;
 
         // Soft predictive boundary turn-away so orbs curve gracefully around the tank
         const margin = 1.4;
+        const turnAwayStrength = 1.1 + this.heatIntensity * 0.9;
         if (orb.position.x > boundX - margin) {
-          orb.wanderAngle = this.steerAngleToward(orb.wanderAngle, Math.PI, dt * 1.1);
+          orb.wanderAngle = this.steerAngleToward(orb.wanderAngle, Math.PI, dt * turnAwayStrength);
         } else if (orb.position.x < -boundX + margin) {
-          orb.wanderAngle = this.steerAngleToward(orb.wanderAngle, 0, dt * 1.1);
+          orb.wanderAngle = this.steerAngleToward(orb.wanderAngle, 0, dt * turnAwayStrength);
         }
         if (orb.position.y > boundTop - margin * 0.8) {
-          orb.wanderAngle = this.steerAngleToward(orb.wanderAngle, -Math.PI * 0.5, dt * 1.1);
+          orb.wanderAngle = this.steerAngleToward(orb.wanderAngle, -Math.PI * 0.5, dt * turnAwayStrength);
         } else if (orb.position.y < boundBottom + margin * 0.8) {
-          orb.wanderAngle = this.steerAngleToward(orb.wanderAngle, Math.PI * 0.5, dt * 1.1);
+          orb.wanderAngle = this.steerAngleToward(orb.wanderAngle, Math.PI * 0.5, dt * turnAwayStrength);
         }
 
-        // Compute steady, very slow target cruise velocity scaled by user drift speed preset
-        const thermalBreath = 0.85 + 0.25 * Math.sin(this.elapsed * orb.thermalFreq + orb.thermalPhase);
-        const speed = orb.cruiseSpeed * thermalBreath * this.driftSpeedMultiplier;
-        let desiredVx = Math.cos(orb.wanderAngle) * speed;
-        let desiredVy = Math.sin(orb.wanderAngle) * speed * 0.82;
-        const desiredVz = Math.sin(this.elapsed * 0.11 + orb.thermalPhase) * 0.04 - orb.position.z * 0.08;
+        // Compute target cruise velocity scaled by Drift Pace and Thermal Pulse heat
+        const thermalBreath =
+          0.85 +
+          (0.25 + this.heatIntensity * 0.32) *
+            Math.sin(this.elapsed * orb.thermalFreq * (1 + this.heatIntensity * 2.2) + orb.thermalPhase);
+        const speed = orb.cruiseSpeed * thermalBreath * this.driftSpeedMultiplier * (1 + this.heatIntensity * 0.95);
+        const swirlTurbulenceX =
+          this.heatIntensity * Math.cos(this.elapsed * 0.95 + orb.swirlPhase) * 0.16;
+        const swirlTurbulenceY =
+          this.heatIntensity * Math.sin(this.elapsed * 0.85 + orb.thermalPhase) * 0.22;
+
+        let desiredVx = Math.cos(orb.wanderAngle) * speed + swirlTurbulenceX;
+        let desiredVy = Math.sin(orb.wanderAngle) * speed * 0.82 + swirlTurbulenceY;
+        const desiredVz =
+          Math.sin(this.elapsed * (0.11 + this.heatIntensity * 0.45) + orb.thermalPhase) *
+            (0.04 + this.heatIntensity * 0.08) -
+          orb.position.z * 0.08;
 
         if (orb.note.isToday) {
           // Today orbs roam freely horizontally along the lower thermal band with gentle vertical bobbing
@@ -1432,12 +1591,12 @@ export class LavaLampTankEngine {
           }
         }
 
-        // Smooth viscous velocity blending (maintains steady slow glide without freezing or jitter)
-        const blend = 1 - Math.exp(-1.8 * dt);
+        // Smooth viscous velocity blending (more responsive when tank is heated)
+        const blend = 1 - Math.exp(-(1.8 + this.heatIntensity * 1.4) * dt);
         orb.velocity.x += (desiredVx - orb.velocity.x) * blend;
         orb.velocity.y += (desiredVy - orb.velocity.y) * blend;
         orb.velocity.z += (desiredVz - orb.velocity.z) * blend;
-        orb.velocity.clampLength(0, 0.48);
+        orb.velocity.clampLength(0, 0.48 + this.heatIntensity * 0.52);
 
         orb.position.addScaledVector(orb.velocity, dt);
 

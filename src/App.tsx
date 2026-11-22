@@ -47,6 +47,7 @@ export default function App() {
   const [isCompletedOpen, setIsCompletedOpen] = useState<boolean>(false);
   const [isVideoStudioOpen, setIsVideoStudioOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isZenMode, setIsZenMode] = useState<boolean>(false);
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<BubbleCategory | null>(null);
   const [generatedClips, setGeneratedClips] = useState<VideoAttachment[]>([]);
   const [mergeToast, setMergeToast] = useState<{ title: string; importance: number } | null>(null);
@@ -232,6 +233,9 @@ export default function App() {
           activeCategoryFilter={activeCategoryFilter}
           mergeSameCategoryOnly={appConfig.mergeSameCategoryOnly}
           driftSpeed={appConfig.driftSpeed}
+          materialStyle={appConfig.materialStyle || 'iridescent-metal'}
+          thermalPulse={Boolean(appConfig.thermalPulse)}
+          isZenMode={isZenMode}
         />
       </div>
 
@@ -244,6 +248,8 @@ export default function App() {
         activeCategoryFilter={activeCategoryFilter}
         mergeSameCategoryOnly={appConfig.mergeSameCategoryOnly}
         showWorkflowHints={appConfig.showWorkflowHints}
+        isZenMode={isZenMode}
+        onToggleZenMode={() => setIsZenMode((prev) => !prev)}
         onSelectCategoryFilter={setActiveCategoryFilter}
         onOpenCreate={() => setIsCreateOpen(true)}
         onOpenVideoStudio={() => setIsVideoStudioOpen(true)}

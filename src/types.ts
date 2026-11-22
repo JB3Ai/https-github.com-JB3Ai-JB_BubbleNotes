@@ -107,6 +107,12 @@ export interface TankCaustic {
 
 export type DriftSpeedPreset = 'ultra-slow' | 'calm' | 'gentle';
 
+export type BubbleMaterialStyle =
+  | 'iridescent-metal'
+  | 'molten-wax'
+  | 'frosted-glass'
+  | 'bioluminescent';
+
 export interface CategoryOverride {
   name: string;
   description: string;
@@ -118,6 +124,8 @@ export type CategoryMap = Record<BubbleCategory, CategoryMeta>;
 export interface AppConfig {
   mergeSameCategoryOnly: boolean;
   driftSpeed: DriftSpeedPreset;
+  thermalPulse: boolean;
+  materialStyle: BubbleMaterialStyle;
   showWorkflowHints: boolean;
   categoryOverrides: Partial<Record<BubbleCategory, Partial<CategoryOverride>>>;
 }

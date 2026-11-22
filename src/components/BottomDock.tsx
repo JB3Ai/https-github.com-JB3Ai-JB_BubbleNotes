@@ -14,6 +14,8 @@ import {
   Target,
   Filter,
   Settings,
+  EyeOff,
+  Eye,
 } from 'lucide-react';
 
 interface BottomDockProps {
@@ -24,6 +26,8 @@ interface BottomDockProps {
   activeCategoryFilter: BubbleCategory | null;
   mergeSameCategoryOnly: boolean;
   showWorkflowHints: boolean;
+  isZenMode: boolean;
+  onToggleZenMode: () => void;
   onSelectCategoryFilter: (cat: BubbleCategory | null) => void;
   onOpenCreate: () => void;
   onOpenVideoStudio: () => void;
@@ -41,6 +45,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   activeCategoryFilter,
   mergeSameCategoryOnly,
   showWorkflowHints,
+  isZenMode,
+  onToggleZenMode,
   onSelectCategoryFilter,
   onOpenCreate,
   onOpenVideoStudio,
@@ -49,7 +55,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onAgitateTank,
   onResetCamera,
 }) => {
-  const [isZenCollapsed, setIsZenCollapsed] = useState<boolean>(false);
+  const [isDockCollapsed, setIsDockCollapsed] = useState<boolean>(false);
   const [showFilters, setShowFilters] = useState<boolean>(false);
   const [soundActive, setSoundActive] = useState<boolean>(soundFx.isEnabled());
 
@@ -60,12 +66,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         return;
       }
       if (e.key === 'h' || e.key === 'H') {
-        setIsZenCollapsed((prev) => !prev);
+        setIsDockCollapsed((prev) => !prev);
+      } else if (e.key === 'z' || e.key === 'Z') {
+        onToggleZenMode();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [onToggleZenMode]);
 
   const handleToggleSound = () => {
     const next = soundFx.toggleSound();
@@ -99,7 +107,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           )}
         </div>
 
-        {showWorkflowHints && (
+        {showWorkflowHints && !isZenMode && (
           <div className="hidden md:flex items-center gap-2 text-[11px] text-slate-500 pointer-events-none">
             <span>
               {mergeSameCategoryOnly ? 'Drag same-category orbs to join' : 'Drag any orb onto orb to join'}
@@ -114,11 +122,11 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       <div
         id="bottom-zen-dock-wrapper"
         className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center transition-transform duration-300 ease-out max-w-[94vw] ${
-          isZenCollapsed ? 'translate-y-[calc(100%+16px)]' : 'translate-y-0'
+          isDockCollapsed ? 'translate-y-[calc(100%+16px)]' : 'translate-y-0'
         }`}
       >
         {/* Expandable Category Filter Bar */}
-        {showFilters && !isZenCollapsed && (
+        {showFilters && !isDockCollapsed && (
           <div className="mb-2 obsidian-surface rounded-2xl p-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[92vw]">
             <button
               type="button"
@@ -166,13 +174,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         <button
           id="btn-toggle-zen-dock"
           type="button"
-          onClick={() => setIsZenCollapsed((prev) => !prev)}
-          title="Toggle Zen View (H)"
+          onClick={() => setIsDockCollapsed((prev) => !prev)}
+          title="Hide or show control dock (H)"
           className={`px-3 py-1 rounded-t-xl obsidian-surface border-b-0 text-[11px] font-medium text-slate-400 hover:text-white flex items-center gap-1.5 cursor-pointer transition-all ${
-            isZenCollapsed ? '-translate-y-10 rounded-xl border-b' : ''
+            isDockCollapsed ? '-translate-y-10 rounded-xl border-b' : ''
           }`}
         >
-          {isZenCollapsed ? (
+          {isDockCollapsed ? (
             <>
               <ChevronUp className="w-3.5 h-3.5" />
               <span>Show Controls</span>
@@ -180,7 +188,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           ) : (
             <>
               <ChevronDown className="w-3.5 h-3.5" />
-              <span>Zen View</span>
+              <span>Hide Dock</span>
             </>
           )}
         </button>
@@ -240,6 +248,30 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           >
             <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
             <span className="hidden md:inline">Reset View</span>
+          </button>
+
+          {/* Zen Mode (Hide bubble text labels for meditative lava-lamp experience) */}
+          <button
+            id="btn-dock-zen-mode"
+            type="button"
+            onClick={() => {
+              soundFx.playSquish();
+              onToggleZenMode();
+            }}
+            aria-pressed={isZenMode}
+            title="Toggle Zen Mode — hide bubble text labels (Z)"
+            className={`px-2.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              isZenMode
+                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.06] border border-transparent'
+            }`}
+          >
+            {isZenMode ? (
+              <Eye className="w-3.5 h-3.5 text-cyan-300" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+            )}
+            <span className="hidden sm:inline">Zen Mode</span>
           </button>
 
           {/* Completed Archive */}

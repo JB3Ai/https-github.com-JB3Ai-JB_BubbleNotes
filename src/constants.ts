@@ -3,6 +3,7 @@ import {
   BubbleCategory,
   BubbleColorId,
   BubbleImportance,
+  BubbleMaterialStyle,
   CategoryMap,
   CategoryMeta,
   ImportanceMeta,
@@ -421,9 +422,45 @@ export function mergeBubbleNotes(targetNote: BubbleNote, sourceNote: BubbleNote)
   };
 }
 
+export interface MaterialStyleMeta {
+  id: BubbleMaterialStyle;
+  name: string;
+  subtitle: string;
+  swatchStyle: string;
+}
+
+export const MATERIAL_STYLE_PRESETS: MaterialStyleMeta[] = [
+  {
+    id: 'iridescent-metal',
+    name: 'Iridescent Liquid Metal',
+    subtitle: 'Chrome thin-film & aurora core',
+    swatchStyle: 'radial-gradient(circle at 28% 28%, #f8fafc 0%, #22d3ee 42%, #818cf8 78%, #0f172a 100%)',
+  },
+  {
+    id: 'molten-wax',
+    name: 'Molten Wax Lava',
+    subtitle: 'Dense warm-glow wax blobs',
+    swatchStyle: 'radial-gradient(circle at 35% 30%, #fde68a 0%, #f59e0b 52%, #9a3412 100%)',
+  },
+  {
+    id: 'frosted-glass',
+    name: 'Smoked Frosted Glass',
+    subtitle: 'Matte obsidian shell & neon core',
+    swatchStyle: 'radial-gradient(circle at 50% 50%, #38bdf8 0%, #1e293b 48%, #090d16 100%)',
+  },
+  {
+    id: 'bioluminescent',
+    name: 'Bioluminescent Pearls',
+    subtitle: 'Soft translucent deep-sea gel',
+    swatchStyle: 'radial-gradient(circle at 32% 32%, #a5f3fc 0%, #34d399 45%, #3b0764 100%)',
+  },
+];
+
 export const DEFAULT_APP_CONFIG: AppConfig = {
   mergeSameCategoryOnly: true,
   driftSpeed: 'calm',
+  thermalPulse: false,
+  materialStyle: 'iridescent-metal',
   showWorkflowHints: true,
   categoryOverrides: {},
 };

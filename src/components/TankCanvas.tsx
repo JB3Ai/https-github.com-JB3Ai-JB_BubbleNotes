@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
-import { BubbleNote, DriftSpeedPreset } from '../types';
+import { BubbleMaterialStyle, BubbleNote, DriftSpeedPreset } from '../types';
 import { getBubbleTheme, getDeadlineInfo } from '../constants';
 import {
   LavaLampTankEngine,
@@ -24,6 +24,9 @@ interface TankCanvasProps {
   activeCategoryFilter: string | null;
   mergeSameCategoryOnly: boolean;
   driftSpeed: DriftSpeedPreset;
+  materialStyle: BubbleMaterialStyle;
+  thermalPulse: boolean;
+  isZenMode: boolean;
 }
 
 export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
@@ -36,6 +39,9 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
       activeCategoryFilter,
       mergeSameCategoryOnly,
       driftSpeed,
+      materialStyle,
+      thermalPulse,
+      isZenMode,
     },
     ref
   ) => {
@@ -170,7 +176,7 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
 
       engine.setVisualSyncCallbacks(handleFrameSync, handleBubbleCollide, setContextLost);
       engine.setCategoryFilter(activeCategoryFilter);
-      engine.setConfig({ mergeSameCategoryOnly, driftSpeed });
+      engine.setConfig({ mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse });
 
       const updateSize = () => {
         if (!mountRef.current) return;
@@ -205,8 +211,8 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
     }, [activeCategoryFilter]);
 
     useEffect(() => {
-      engineRef.current?.setConfig({ mergeSameCategoryOnly, driftSpeed });
-    }, [mergeSameCategoryOnly, driftSpeed]);
+      engineRef.current?.setConfig({ mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse });
+    }, [mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse]);
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -291,47 +297,54 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
                   }}
                 >
                   <div className="lava-orb-squish w-full h-full border border-transparent flex flex-col items-center justify-center px-3 text-center">
-                    {/* Upright Single-Sentence Bubble Text */}
-                    <span
-                      className={`font-display font-medium leading-tight tracking-[0.01em] text-balance select-none pointer-events-none line-clamp-3 ${
-                        isSmall ? 'text-[11px]' : note.importance >= 4 ? 'text-sm sm:text-[15px]' : 'text-xs sm:text-[13px]'
+                    <div
+                      className={`flex flex-col items-center justify-center transition-opacity duration-300 pointer-events-none ${
+                        isZenMode ? 'opacity-0' : 'opacity-100'
                       }`}
-                      style={{
-                        color: theme.textColor,
-                        textShadow: '0 2px 12px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7)',
-                      }}
+                      aria-hidden={isZenMode}
                     >
-                      {note.title}
-                    </span>
+                      {/* Upright Single-Sentence Bubble Text */}
+                      <span
+                        className={`font-display font-medium leading-tight tracking-[0.01em] text-balance select-none pointer-events-none line-clamp-3 ${
+                          isSmall ? 'text-[11px]' : note.importance >= 4 ? 'text-sm sm:text-[15px]' : 'text-xs sm:text-[13px]'
+                        }`}
+                        style={{
+                          color: theme.textColor,
+                          textShadow: '0 2px 12px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7)',
+                        }}
+                      >
+                        {note.title}
+                      </span>
 
-                    {/* Quiet inline indicators for Today / Video / Urgent Deadline */}
-                    {(note.isToday || note.videoAttachment || deadline.urgencyLevel >= 2) && (
-                      <div className="mt-1 flex items-center justify-center gap-1.5 text-[10px] font-mono-tabular text-slate-200/90 pointer-events-none">
-                        {note.videoAttachment && (
-                          <span className="inline-flex items-center gap-0.5 text-cyan-300" title="Video attached">
-                            <Film className="w-2.5 h-2.5" />
-                            <span>Clip</span>
-                          </span>
-                        )}
-                        {note.isToday && (
-                          <span className="inline-flex items-center gap-0.5 text-sky-300">
-                            <Target className="w-2.5 h-2.5" />
-                            <span>Today</span>
-                          </span>
-                        )}
-                        {deadline.urgencyLevel >= 2 && (
-                          <span
-                            className={
-                              deadline.status === 'overdue'
-                                ? 'text-rose-300'
-                                : 'text-amber-300'
-                            }
-                          >
-                            {deadline.badgeText}
-                          </span>
-                        )}
-                      </div>
-                    )}
+                      {/* Quiet inline indicators for Today / Video / Urgent Deadline */}
+                      {(note.isToday || note.videoAttachment || deadline.urgencyLevel >= 2) && (
+                        <div className="mt-1 flex items-center justify-center gap-1.5 text-[10px] font-mono-tabular text-slate-200/90 pointer-events-none">
+                          {note.videoAttachment && (
+                            <span className="inline-flex items-center gap-0.5 text-cyan-300" title="Video attached">
+                              <Film className="w-2.5 h-2.5" />
+                              <span>Clip</span>
+                            </span>
+                          )}
+                          {note.isToday && (
+                            <span className="inline-flex items-center gap-0.5 text-sky-300">
+                              <Target className="w-2.5 h-2.5" />
+                              <span>Today</span>
+                            </span>
+                          )}
+                          {deadline.urgencyLevel >= 2 && (
+                            <span
+                              className={
+                                deadline.status === 'overdue'
+                                  ? 'text-rose-300'
+                                  : 'text-amber-300'
+                              }
+                            >
+                              {deadline.badgeText}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
