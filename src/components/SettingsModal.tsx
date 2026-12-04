@@ -1,12 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import {
   AppConfig,
+  AppTheme,
   BubbleCategory,
   BubbleMaterialStyle,
   CategoryMap,
   DriftSpeedPreset,
 } from '../types';
-import { CATEGORIES, DEFAULT_APP_CONFIG, MATERIAL_STYLE_PRESETS } from '../constants';
+import {
+  APP_THEME_PRESETS,
+  CATEGORIES,
+  DEFAULT_APP_CONFIG,
+  MATERIAL_STYLE_PRESETS,
+} from '../constants';
 import { soundFx } from '../audio/soundEffects';
 import {
   X,
@@ -21,6 +27,7 @@ import {
   Sliders,
   Sparkles,
   Flame,
+  Moon,
 } from 'lucide-react';
 
 interface SettingsModalProps {
@@ -118,6 +125,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     soundFx.playPop(1.15);
   };
 
+  const handleSetTheme = (theme: AppTheme) => {
+    const updated: AppConfig = { ...draftConfig, theme };
+    setDraftConfig(updated);
+    onUpdateConfig(updated);
+    soundFx.playPop(1.25);
+  };
+
   const handleToggleThermalPulse = () => {
     const next = !draftConfig.thermalPulse;
     const updated: AppConfig = { ...draftConfig, thermalPulse: next };
@@ -155,7 +169,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         className="relative w-full max-w-xl rounded-3xl obsidian-modal overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="h-[2px] w-full bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400" />
+        <div
+          className={`h-[2px] w-full ${
+            (draftConfig.theme || 'obsidian') === 'midnight'
+              ? 'bg-gradient-to-r from-[#00f5d4] via-cyan-400 to-violet-400'
+              : 'bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400'
+          }`}
+        />
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-white/10">
@@ -288,6 +308,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </>
           ) : (
             <div className="space-y-5">
+              {/* Tank Atmosphere Theme Switcher */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-medium text-white">
+                    <Moon className="w-4 h-4 text-[#00f5d4]" />
+                    <span>Tank Theme</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400">Applies live</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {APP_THEME_PRESETS.map((preset) => {
+                    const selected = (draftConfig.theme || 'obsidian') === preset.id;
+                    const isMidnightPreset = preset.id === 'midnight';
+                    return (
+                      <button
+                        key={preset.id}
+                        id={`btn-theme-${preset.id}`}
+                        type="button"
+                        onClick={() => handleSetTheme(preset.id)}
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                          selected
+                            ? isMidnightPreset
+                              ? 'bg-[#00f5d4]/12 border-[#00f5d4]/70 text-white shadow-[0_0_20px_rgba(0,245,212,0.18)]'
+                              : 'bg-cyan-500/15 border-cyan-400 text-white'
+                            : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <span
+                          className="w-9 h-9 rounded-full shrink-0 border"
+                          style={{
+                            background: preset.swatchStyle,
+                            borderColor: isMidnightPreset ? 'rgba(0, 245, 212, 0.55)' : 'rgba(255, 255, 255, 0.25)',
+                            boxShadow: isMidnightPreset && selected ? '0 0 14px rgba(0, 245, 212, 0.45)' : undefined,
+                          }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                            <span className="truncate">{preset.name}</span>
+                            {selected && (
+                              <Check
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isMidnightPreset ? 'text-[#5efce8]' : 'text-cyan-300'
+                                }`}
+                              />
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400 truncate">{preset.subtitle}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* 3D Bubble Material Style Switcher */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">

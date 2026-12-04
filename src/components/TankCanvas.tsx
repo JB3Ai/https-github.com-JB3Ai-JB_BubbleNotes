@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
-import { BubbleMaterialStyle, BubbleNote, DriftSpeedPreset } from '../types';
+import { AppTheme, BubbleMaterialStyle, BubbleNote, DriftSpeedPreset } from '../types';
 import { getBubbleTheme, getDeadlineInfo } from '../constants';
 import {
   LavaLampTankEngine,
@@ -26,6 +26,7 @@ interface TankCanvasProps {
   driftSpeed: DriftSpeedPreset;
   materialStyle: BubbleMaterialStyle;
   thermalPulse: boolean;
+  theme: AppTheme;
   isZenMode: boolean;
 }
 
@@ -41,6 +42,7 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
       driftSpeed,
       materialStyle,
       thermalPulse,
+      theme,
       isZenMode,
     },
     ref
@@ -176,7 +178,7 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
 
       engine.setVisualSyncCallbacks(handleFrameSync, handleBubbleCollide, setContextLost);
       engine.setCategoryFilter(activeCategoryFilter);
-      engine.setConfig({ mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse });
+      engine.setConfig({ mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse, theme });
 
       const updateSize = () => {
         if (!mountRef.current) return;
@@ -211,8 +213,10 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
     }, [activeCategoryFilter]);
 
     useEffect(() => {
-      engineRef.current?.setConfig({ mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse });
-    }, [mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse]);
+      engineRef.current?.setConfig({ mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse, theme });
+    }, [mergeSameCategoryOnly, driftSpeed, materialStyle, thermalPulse, theme]);
+
+    const isMidnight = theme === 'midnight';
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -239,7 +243,9 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
     return (
       <div
         id="tank-canvas-container"
-        className="relative w-full h-full overflow-hidden select-none touch-none bg-[#030508]"
+        className={`relative w-full h-full overflow-hidden select-none touch-none transition-colors duration-300 ${
+          isMidnight ? 'bg-black' : 'bg-[#030508]'
+        }`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -251,7 +257,11 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
 
         {/* Graceful fallback if WebGL context is lost */}
         {contextLost && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#030508]/95 text-slate-300 text-sm">
+          <div
+            className={`absolute inset-0 z-30 flex items-center justify-center text-slate-300 text-sm ${
+              isMidnight ? 'bg-black/95' : 'bg-[#030508]/95'
+            }`}
+          >
             Restoring 3D Iridescent Tank Graphics...
           </div>
         )}
@@ -259,7 +269,7 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
         {/* Synced Projected Semantic DOM Overlay (Upright Crisp Text + CSS Squish Membrane) */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden z-10">
           {notes.map((note, idx) => {
-            const theme = getBubbleTheme(note);
+            const bubbleTheme = getBubbleTheme(note);
             const deadline = getDeadlineInfo(note.deadline);
             const isSmall = note.importance <= 1;
 
@@ -284,9 +294,9 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
                   {
                     opacity: 0,
                     willChange: 'transform, opacity',
-                    '--orb-glow': theme.glowColor,
-                    '--orb-core': theme.coreColor,
-                    '--orb-accent': theme.accentColor,
+                    '--orb-glow': bubbleTheme.glowColor,
+                    '--orb-core': bubbleTheme.coreColor,
+                    '--orb-accent': bubbleTheme.accentColor,
                   } as React.CSSProperties
                 }
               >
@@ -309,8 +319,10 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
                           isSmall ? 'text-[11px]' : note.importance >= 4 ? 'text-sm sm:text-[15px]' : 'text-xs sm:text-[13px]'
                         }`}
                         style={{
-                          color: theme.textColor,
-                          textShadow: '0 2px 12px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7)',
+                          color: isMidnight ? '#ffffff' : bubbleTheme.textColor,
+                          textShadow: isMidnight
+                            ? '0 2px 14px rgba(0, 0, 0, 1), 0 0 10px rgba(0, 0, 0, 0.92)'
+                            : '0 2px 12px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7)',
                         }}
                       >
                         {note.title}
@@ -320,13 +332,22 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
                       {(note.isToday || note.videoAttachment || deadline.urgencyLevel >= 2) && (
                         <div className="mt-1 flex items-center justify-center gap-1.5 text-[10px] font-mono-tabular text-slate-200/90 pointer-events-none">
                           {note.videoAttachment && (
-                            <span className="inline-flex items-center gap-0.5 text-cyan-300" title="Video attached">
+                            <span
+                              className={`inline-flex items-center gap-0.5 ${
+                                isMidnight ? 'text-[#5efce8]' : 'text-cyan-300'
+                              }`}
+                              title="Video attached"
+                            >
                               <Film className="w-2.5 h-2.5" />
                               <span>Clip</span>
                             </span>
                           )}
                           {note.isToday && (
-                            <span className="inline-flex items-center gap-0.5 text-sky-300">
+                            <span
+                              className={`inline-flex items-center gap-0.5 ${
+                                isMidnight ? 'text-[#5efce8]' : 'text-sky-300'
+                              }`}
+                            >
                               <Target className="w-2.5 h-2.5" />
                               <span>Today</span>
                             </span>

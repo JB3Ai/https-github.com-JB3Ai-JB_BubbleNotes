@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BubbleCategory, BubbleNote, CategoryMap } from '../types';
+import { AppTheme, BubbleCategory, BubbleNote, CategoryMap } from '../types';
 import { soundFx } from '../audio/soundEffects';
 import {
   ChevronDown,
@@ -27,6 +27,7 @@ interface BottomDockProps {
   mergeSameCategoryOnly: boolean;
   showWorkflowHints: boolean;
   isZenMode: boolean;
+  theme?: AppTheme;
   onToggleZenMode: () => void;
   onSelectCategoryFilter: (cat: BubbleCategory | null) => void;
   onOpenCreate: () => void;
@@ -46,6 +47,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   mergeSameCategoryOnly,
   showWorkflowHints,
   isZenMode,
+  theme = 'obsidian',
   onToggleZenMode,
   onSelectCategoryFilter,
   onOpenCreate,
@@ -55,6 +57,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onAgitateTank,
   onResetCamera,
 }) => {
+  const isMidnight = theme === 'midnight';
   const [isDockCollapsed, setIsDockCollapsed] = useState<boolean>(false);
   const [showFilters, setShowFilters] = useState<boolean>(false);
   const [soundActive, setSoundActive] = useState<boolean>(soundFx.isEnabled());
@@ -99,7 +102,11 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           {todayCount > 0 && (
             <>
               <span className="text-slate-600" aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-xs font-mono-tabular text-cyan-300">
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-mono-tabular ${
+                  isMidnight ? 'text-[#5efce8] bio-accent-text' : 'text-cyan-300'
+                }`}
+              >
                 <Target className="w-3 h-3" />
                 <span>{todayCount} Today</span>
               </span>
@@ -262,12 +269,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             title="Toggle Zen Mode — hide bubble text labels (Z)"
             className={`px-2.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               isZenMode
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                ? isMidnight
+                  ? 'bg-[#00f5d4]/20 text-[#80ffea] border border-[#00f5d4]/60'
+                  : 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
                 : 'text-slate-300 hover:text-white hover:bg-white/[0.06] border border-transparent'
             }`}
           >
             {isZenMode ? (
-              <Eye className="w-3.5 h-3.5 text-cyan-300" />
+              <Eye className={`w-3.5 h-3.5 ${isMidnight ? 'text-[#5efce8]' : 'text-cyan-300'}`} />
             ) : (
               <EyeOff className="w-3.5 h-3.5 text-slate-400" />
             )}
@@ -330,7 +339,11 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               soundFx.playPop(1.3);
               onOpenCreate();
             }}
-            className="px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            className={`px-3.5 py-2 rounded-xl font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              isMidnight
+                ? 'bg-[#00f5d4] hover:bg-[#5efce8] text-black shadow-[0_0_20px_rgba(0,245,212,0.45)]'
+                : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
+            }`}
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>New Bubble</span>

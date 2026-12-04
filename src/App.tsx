@@ -70,6 +70,13 @@ export default function App() {
     }
   }, [appConfig]);
 
+  const activeTheme = appConfig.theme || 'obsidian';
+  const isMidnight = activeTheme === 'midnight';
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', activeTheme);
+  }, [activeTheme]);
+
   const categories = useMemo(() => getEffectiveCategories(appConfig), [appConfig]);
 
   const activeNotes = notes.filter((n) => !n.completed);
@@ -220,7 +227,9 @@ export default function App() {
   return (
     <main
       id="bubblenote-app-root"
-      className="relative w-screen h-screen overflow-hidden bg-[#030508] text-slate-200 select-none font-sans"
+      className={`relative w-screen h-screen overflow-hidden select-none font-sans transition-colors duration-300 ${
+        isMidnight ? 'bg-black text-slate-50' : 'bg-[#030508] text-slate-200'
+      }`}
     >
       {/* Full-Bleed 3D Lava-Lamp Tank Viewport */}
       <div className="relative w-full h-full">
@@ -235,6 +244,7 @@ export default function App() {
           driftSpeed={appConfig.driftSpeed}
           materialStyle={appConfig.materialStyle || 'iridescent-metal'}
           thermalPulse={Boolean(appConfig.thermalPulse)}
+          theme={activeTheme}
           isZenMode={isZenMode}
         />
       </div>
@@ -249,6 +259,7 @@ export default function App() {
         mergeSameCategoryOnly={appConfig.mergeSameCategoryOnly}
         showWorkflowHints={appConfig.showWorkflowHints}
         isZenMode={isZenMode}
+        theme={activeTheme}
         onToggleZenMode={() => setIsZenMode((prev) => !prev)}
         onSelectCategoryFilter={setActiveCategoryFilter}
         onOpenCreate={() => setIsCreateOpen(true)}

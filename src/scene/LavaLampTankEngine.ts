@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BubbleColorId, BubbleMaterialStyle, BubbleNote, DriftSpeedPreset } from '../types';
+import { AppTheme, BubbleColorId, BubbleMaterialStyle, BubbleNote, DriftSpeedPreset } from '../types';
 import {
   IMPORTANCE_LEVELS,
   calculateDynamicBubbleRadius,
@@ -231,7 +231,11 @@ export class LavaLampTankEngine {
 
   // Apparatus & instanced pearls
   private vesselGroup: THREE.Group;
+  private hemiLight: THREE.HemisphereLight | null = null;
+  private plinthBaseMat: THREE.MeshStandardMaterial | null = null;
+  private topHaloMat: THREE.MeshStandardMaterial | null = null;
   private plinthEmitterMat: THREE.MeshStandardMaterial | null = null;
+  private ambientPearlsMat: THREE.MeshPhysicalMaterial | null = null;
   private ambientPearlsMesh: THREE.InstancedMesh;
   private ambientPearls: AmbientPearl[] = [];
   private burstPearlsMesh: THREE.InstancedMesh;
@@ -270,6 +274,8 @@ export class LavaLampTankEngine {
   private driftSpeedMultiplier = 1.0;
   private thermalPulse = false;
   private heatIntensity = 0;
+  private theme: AppTheme = 'obsidian';
+  private midnightIntensity = 0;
   private materialStyle: BubbleMaterialStyle = 'iridescent-metal';
   private pendingSplitPositions = new Map<string, { x: number; y: number; z: number; angle: number }>();
 
@@ -361,7 +367,7 @@ export class LavaLampTankEngine {
 
     // 7. Instanced Micro-Pearls (28 ultra-subtle suspended dust motes in calm fluid)
     const pearlGeo = new THREE.SphereGeometry(0.04, 10, 8);
-    const pearlMat = new THREE.MeshPhysicalMaterial({
+    this.ambientPearlsMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       metalness: 0.65,
       roughness: 0.25,
@@ -369,7 +375,7 @@ export class LavaLampTankEngine {
       transparent: true,
       opacity: 0.24,
     });
-    this.ambientPearlsMesh = new THREE.InstancedMesh(pearlGeo, pearlMat, 28);
+    this.ambientPearlsMesh = new THREE.InstancedMesh(pearlGeo, this.ambientPearlsMat, 28);
     this.ambientPearlsMesh.frustumCulled = false;
     this.initAmbientPearls();
     this.scene.add(this.ambientPearlsMesh);
@@ -433,8 +439,8 @@ export class LavaLampTankEngine {
 
   private setupLighting() {
     // Cool zenith / obsidian abyss hemisphere fill
-    const hemi = new THREE.HemisphereLight(0x7dd3fc, 0x050814, 0.85);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x050814, 0.85);
+    this.scene.add(this.hemiLight);
 
     // Warm key directional light
     const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.85);
@@ -484,12 +490,12 @@ export class LavaLampTankEngine {
 
     // 1. Grounded bottom obsidian thermal plinth (Today Zone anchor)
     const plinthBaseGeo = new THREE.CylinderGeometry(8.5, 9.2, 0.36, 64);
-    const plinthBaseMat = new THREE.MeshStandardMaterial({
+    this.plinthBaseMat = new THREE.MeshStandardMaterial({
       color: 0x090d16,
       metalness: 0.88,
       roughness: 0.28,
     });
-    const plinthBase = new THREE.Mesh(plinthBaseGeo, plinthBaseMat);
+    const plinthBase = new THREE.Mesh(plinthBaseGeo, this.plinthBaseMat);
     plinthBase.position.set(0, -5.8, -1.2);
     plinthBase.receiveShadow = true;
     group.add(plinthBase);
@@ -524,12 +530,14 @@ export class LavaLampTankEngine {
     // 4. Upper capillary titanium halo ring framing top of tank
     const topHaloGeo = new THREE.TorusGeometry(7.2, 0.028, 12, 96);
     topHaloGeo.rotateX(Math.PI / 2);
-    const topHaloMat = new THREE.MeshStandardMaterial({
+    this.topHaloMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
+      emissive: 0x00f5d4,
+      emissiveIntensity: 0,
       metalness: 0.92,
       roughness: 0.22,
     });
-    const topHalo = new THREE.Mesh(topHaloGeo, topHaloMat);
+    const topHalo = new THREE.Mesh(topHaloGeo, this.topHaloMat);
     topHalo.position.set(0, 6.4, -1.5);
     group.add(topHalo);
 
@@ -809,6 +817,7 @@ export class LavaLampTankEngine {
     driftSpeed: DriftSpeedPreset;
     materialStyle?: BubbleMaterialStyle;
     thermalPulse?: boolean;
+    theme?: AppTheme;
   }) {
     this.mergeSameCategoryOnly = opts.mergeSameCategoryOnly;
     this.driftSpeedMultiplier =
@@ -816,10 +825,74 @@ export class LavaLampTankEngine {
     if (opts.thermalPulse !== undefined) {
       this.thermalPulse = opts.thermalPulse;
     }
+    if (opts.theme !== undefined) {
+      this.theme = opts.theme;
+      if (this.elapsed < 0.05) {
+        this.midnightIntensity = opts.theme === 'midnight' ? 1 : 0;
+        this.applyThemeVisuals();
+      }
+    }
 
     if (opts.materialStyle && opts.materialStyle !== this.materialStyle) {
       this.materialStyle = opts.materialStyle;
       this.orbs.forEach((orb) => this.applyMaterialStyleToOrb(orb));
+    }
+  }
+
+  private applyThemeVisuals() {
+    const m = this.midnightIntensity;
+
+    // Scene background & fog: #030508 -> #000000 void-black
+    const bgR = THREE.MathUtils.lerp(0x03 / 255, 0, m);
+    const bgG = THREE.MathUtils.lerp(0x05 / 255, 0, m);
+    const bgB = THREE.MathUtils.lerp(0x08 / 255, 0, m);
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.setRGB(bgR, bgG, bgB);
+    }
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.setRGB(bgR, bgG, bgB);
+      this.scene.fog.density = THREE.MathUtils.lerp(0.02, 0.016, m);
+    }
+
+    // Hemisphere fill: deeper void ground with high-contrast bioluminescent zenith highlight
+    if (this.hemiLight) {
+      this.hemiLight.color.setRGB(
+        THREE.MathUtils.lerp(0x7d / 255, 0x00 / 255, m),
+        THREE.MathUtils.lerp(0xd3 / 255, 0xf5 / 255, m),
+        THREE.MathUtils.lerp(0xfc / 255, 0xd4 / 255, m)
+      );
+      this.hemiLight.groundColor.setRGB(
+        THREE.MathUtils.lerp(0x05 / 255, 0, m),
+        THREE.MathUtils.lerp(0x08 / 255, 0, m),
+        THREE.MathUtils.lerp(0x14 / 255, 0, m)
+      );
+      this.hemiLight.intensity = THREE.MathUtils.lerp(0.85, 0.72, m);
+    }
+
+    if (this.plinthBaseMat) {
+      this.plinthBaseMat.color.setRGB(
+        THREE.MathUtils.lerp(0x09 / 255, 0x01 / 255, m),
+        THREE.MathUtils.lerp(0x0d / 255, 0x02 / 255, m),
+        THREE.MathUtils.lerp(0x16 / 255, 0x03 / 255, m)
+      );
+    }
+
+    if (this.topHaloMat) {
+      this.topHaloMat.color.setRGB(
+        THREE.MathUtils.lerp(0x1e / 255, 0x06 / 255, m),
+        THREE.MathUtils.lerp(0x29 / 255, 0x0a / 255, m),
+        THREE.MathUtils.lerp(0x3b / 255, 0x10 / 255, m)
+      );
+      this.topHaloMat.emissiveIntensity = m * 0.28;
+    }
+
+    if (this.ambientPearlsMat) {
+      this.ambientPearlsMat.opacity = THREE.MathUtils.lerp(0.24, 0.38, m);
+    }
+
+    if (this.bloomPass) {
+      this.bloomPass.strength = THREE.MathUtils.lerp(0.34, 0.48, m);
+      this.bloomPass.threshold = THREE.MathUtils.lerp(0.80, 0.72, m);
     }
   }
 
@@ -1385,13 +1458,29 @@ export class LavaLampTankEngine {
     this.camera.position.copy(this.cameraCurrentPos);
     this.camera.lookAt(this.cameraLookTarget);
 
-    // Smoothly ramp thermal heat intensity up/down when Thermal Pulse is toggled
+    // Smoothly ramp thermal heat intensity & Midnight void-black theme intensity
     this.heatIntensity = THREE.MathUtils.damp(
       this.heatIntensity,
       this.thermalPulse ? 1 : 0,
       2.2,
       dt
     );
+    const nextMidnight = THREE.MathUtils.damp(
+      this.midnightIntensity,
+      this.theme === 'midnight' ? 1 : 0,
+      4.5,
+      dt
+    );
+    if (Math.abs(nextMidnight - this.midnightIntensity) > 0.0005) {
+      this.midnightIntensity = nextMidnight;
+      this.applyThemeVisuals();
+    } else if (
+      (this.theme === 'midnight' && this.midnightIntensity !== 1) ||
+      (this.theme !== 'midnight' && this.midnightIntensity !== 0)
+    ) {
+      this.midnightIntensity = this.theme === 'midnight' ? 1 : 0;
+      this.applyThemeVisuals();
+    }
 
     // 2. Liquid glow breath inside orb cores (accelerates gently when heated)
     const coreScrollBoost = 1 + this.heatIntensity * 2.5;
@@ -1407,18 +1496,21 @@ export class LavaLampTankEngine {
       this.orbs[i].shaderUniforms.uSquishPulse.value = this.heatIntensity * 0.75;
     }
 
-    // Gentle plinth glow breath — warms from cool cyan to heated amber-coral under Thermal Pulse
+    // Gentle plinth glow breath — shifts to high-contrast bioluminescent teal in Midnight or heated amber under Thermal Pulse
     if (this.plinthEmitterMat) {
-      const coolColor = _vecA.set(0x22 / 255, 0xd3 / 255, 0xee / 255);
+      const coolR = THREE.MathUtils.lerp(0x22 / 255, 0x00 / 255, this.midnightIntensity);
+      const coolG = THREE.MathUtils.lerp(0xd3 / 255, 0xf5 / 255, this.midnightIntensity);
+      const coolB = THREE.MathUtils.lerp(0xee / 255, 0xd4 / 255, this.midnightIntensity);
       const hotColor = _vecB.set(0xf9 / 255, 0x73 / 255, 0x16 / 255);
       this.plinthEmitterMat.color.setRGB(
-        THREE.MathUtils.lerp(coolColor.x, hotColor.x, this.heatIntensity),
-        THREE.MathUtils.lerp(coolColor.y, hotColor.y, this.heatIntensity),
-        THREE.MathUtils.lerp(coolColor.z, hotColor.z, this.heatIntensity)
+        THREE.MathUtils.lerp(coolR, hotColor.x, this.heatIntensity),
+        THREE.MathUtils.lerp(coolG, hotColor.y, this.heatIntensity),
+        THREE.MathUtils.lerp(coolB, hotColor.z, this.heatIntensity)
       );
       this.plinthEmitterMat.emissive.copy(this.plinthEmitterMat.color);
       this.plinthEmitterMat.emissiveIntensity =
         1.2 +
+        this.midnightIntensity * 0.4 +
         this.heatIntensity * 1.05 +
         Math.sin(this.elapsed * (0.65 + this.heatIntensity * 1.9)) * (0.22 + this.heatIntensity * 0.25);
     }
@@ -1525,11 +1617,13 @@ export class LavaLampTankEngine {
       orb.opacity = THREE.MathUtils.damp(orb.opacity, isFilteredOut ? 0.20 : 1.0, 5.0, dt);
       orb.outerMaterial.opacity = orb.baseOuterOpacity * orb.opacity;
       const deadlineInfo = getDeadlineInfo(orb.note.deadline);
+      const bioBoost = this.midnightIntensity * 0.24;
       const urgencyGlow =
         deadlineInfo.urgencyLevel >= 3
-          ? orb.baseCoreEmissive + 0.25 + Math.sin(this.elapsed * 1.4 + orb.thermalPhase) * 0.18
-          : orb.baseCoreEmissive + this.heatIntensity * 0.16;
+          ? orb.baseCoreEmissive + bioBoost + 0.25 + Math.sin(this.elapsed * 1.4 + orb.thermalPhase) * 0.18
+          : orb.baseCoreEmissive + bioBoost + this.heatIntensity * 0.16;
       orb.coreMaterial.emissiveIntensity = urgencyGlow * orb.opacity;
+      orb.collarMaterial.emissiveIntensity = (0.25 + this.midnightIntensity * 0.35) * orb.opacity;
 
       if (!orb.isDragging) {
         const boundX = Math.max(1.5, this.worldHalfW - finalRadius - 0.45);

@@ -1,5 +1,6 @@
 import {
   AppConfig,
+  AppTheme,
   BubbleCategory,
   BubbleColorId,
   BubbleImportance,
@@ -456,11 +457,40 @@ export const MATERIAL_STYLE_PRESETS: MaterialStyleMeta[] = [
   },
 ];
 
+export interface AppThemeMeta {
+  id: AppTheme;
+  name: string;
+  subtitle: string;
+  bgHex: string;
+  highlightHex: string;
+  swatchStyle: string;
+}
+
+export const APP_THEME_PRESETS: AppThemeMeta[] = [
+  {
+    id: 'obsidian',
+    name: 'Deep Obsidian',
+    subtitle: 'Blue-black tank (#030508) & soft aurora',
+    bgHex: '#030508',
+    highlightHex: '#22D3EE',
+    swatchStyle: 'radial-gradient(circle at 30% 30%, #22d3ee 0%, #0f172a 48%, #030508 100%)',
+  },
+  {
+    id: 'midnight',
+    name: 'Midnight',
+    subtitle: 'Void-black (#000000) & bioluminescent glow',
+    bgHex: '#000000',
+    highlightHex: '#00F5D4',
+    swatchStyle: 'radial-gradient(circle at 30% 30%, #00f5d4 0%, #0284c7 34%, #000000 74%, #000000 100%)',
+  },
+];
+
 export const DEFAULT_APP_CONFIG: AppConfig = {
   mergeSameCategoryOnly: true,
   driftSpeed: 'calm',
   thermalPulse: false,
   materialStyle: 'iridescent-metal',
+  theme: 'obsidian',
   showWorkflowHints: true,
   categoryOverrides: {},
 };
