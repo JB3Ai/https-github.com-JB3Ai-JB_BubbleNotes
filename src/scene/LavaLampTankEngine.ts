@@ -9,6 +9,7 @@ import { AppTheme, BubbleColorId, BubbleMaterialStyle, BubbleNote, DriftSpeedPre
 import {
   IMPORTANCE_LEVELS,
   calculateDynamicBubbleRadius,
+  getBubbleAgingVisuals,
   getBubbleTheme,
   getDeadlineInfo,
   mergeBubbleNotes,
@@ -90,8 +91,16 @@ interface LavaOrbEntity {
   opacity: number;
   baseOuterOpacity: number;
   baseCoreEmissive: number;
+  baseIridescence: number;
+  currentSaturation: number;
+  currentAgingOpacity: number;
+  currentEmissiveMul: number;
   isDragging: boolean;
-  shaderUniforms: { uTime: { value: number }; uSquishPulse: { value: number } };
+  shaderUniforms: {
+    uTime: { value: number };
+    uSquishPulse: { value: number };
+    uSaturation: { value: number };
+  };
 }
 
 // Pre-allocated scratch math objects (zero GC in render loop)
@@ -586,7 +595,9 @@ export class LavaLampTankEngine {
       theme.metalTint
     );
 
-    // Part 1: Outer iridescent liquid-metal refractive shell (with subtle slow harmonic vertex undulation)
+    const aging = getBubbleAgingVisuals(note);
+
+    // Part 1: Outer iridescent liquid-metal refractive shell (with subtle slow harmonic vertex undulation & age desaturation)
     const outerMaterial = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(theme.metalTint),
       metalness: 0.78,
@@ -597,7 +608,7 @@ export class LavaLampTankEngine {
       clearcoat: 1.0,
       clearcoatRoughness: 0.05,
       transparent: true,
-      opacity: 0.44,
+      opacity: 0.44 * aging.opacityMultiplier,
       depthWrite: false,
       envMapIntensity: 1.45,
     });
@@ -605,11 +616,14 @@ export class LavaLampTankEngine {
     const shaderUniforms = {
       uTime: { value: index * 1.7 },
       uSquishPulse: { value: 0 },
+      uSaturation: { value: aging.saturationMultiplier },
     };
 
+    outerMaterial.customProgramCacheKey = () => 'lava-outer-v2';
     outerMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = shaderUniforms.uTime;
       shader.uniforms.uSquishPulse = shaderUniforms.uSquishPulse;
+      shader.uniforms.uSaturation = shaderUniforms.uSaturation;
       shader.vertexShader =
         'uniform float uTime;\nuniform float uSquishPulse;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
@@ -619,6 +633,15 @@ export class LavaLampTankEngine {
         float w1 = sin(transformed.y * 2.3 + uTime * 0.45) * cos(transformed.x * 1.8 - uTime * 0.35);
         float w2 = sin(transformed.z * 2.5 + uTime * 0.40);
         transformed += objectNormal * ((w1 * 0.025 + w2 * 0.015) * (1.0 + uSquishPulse * 0.5));
+        `
+      );
+      shader.fragmentShader = 'uniform float uSaturation;\n' + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        #include <opaque_fragment>
+        float outerLuma = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        gl_FragColor.rgb = mix(vec3(outerLuma), gl_FragColor.rgb, uSaturation);
         `
       );
     };
@@ -634,12 +657,28 @@ export class LavaLampTankEngine {
       map: swirlTex,
       emissive: new THREE.Color(theme.color),
       emissiveMap: swirlTex,
-      emissiveIntensity: 0.62,
+      emissiveIntensity: 0.62 * aging.emissiveMultiplier,
       metalness: 0.18,
       roughness: 0.38,
       clearcoat: 0.45,
       clearcoatRoughness: 0.25,
+      transparent: true,
+      opacity: aging.opacityMultiplier,
+      depthWrite: aging.opacityMultiplier > 0.97,
     });
+    coreMaterial.customProgramCacheKey = () => 'lava-core-v2';
+    coreMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uSaturation = shaderUniforms.uSaturation;
+      shader.fragmentShader = 'uniform float uSaturation;\n' + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        #include <opaque_fragment>
+        float coreLuma = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        gl_FragColor.rgb = mix(vec3(coreLuma), gl_FragColor.rgb, uSaturation);
+        `
+      );
+    };
     const innerCore = new THREE.Mesh(this.innerCoreGeo, coreMaterial);
     innerCore.renderOrder = 1;
     group.add(innerCore);
@@ -648,9 +687,11 @@ export class LavaLampTankEngine {
     const collarMaterial = new THREE.MeshStandardMaterial({
       color: new THREE.Color(theme.accentColor),
       emissive: new THREE.Color(theme.auroraSecondary),
-      emissiveIntensity: 0.25,
+      emissiveIntensity: 0.25 * aging.emissiveMultiplier,
       metalness: 0.94,
       roughness: 0.32,
+      transparent: true,
+      opacity: aging.opacityMultiplier,
     });
     const equatorCollar = new THREE.Mesh(this.collarTorusGeo, collarMaterial);
     equatorCollar.rotation.set(0.45, 0.2, 0.3);
@@ -755,6 +796,10 @@ export class LavaLampTankEngine {
       opacity: 1,
       baseOuterOpacity: 0.44,
       baseCoreEmissive: 0.62,
+      baseIridescence: 1.0,
+      currentSaturation: aging.saturationMultiplier,
+      currentAgingOpacity: aging.opacityMultiplier,
+      currentEmissiveMul: aging.emissiveMultiplier,
       isDragging: false,
       shaderUniforms,
     };
@@ -904,7 +949,7 @@ export class LavaLampTankEngine {
       orb.outerMaterial.color.set(theme.color);
       orb.outerMaterial.metalness = 0.04;
       orb.outerMaterial.roughness = 0.34;
-      orb.outerMaterial.iridescence = 0.12;
+      orb.baseIridescence = 0.12;
       orb.outerMaterial.clearcoat = 0.65;
       orb.outerMaterial.clearcoatRoughness = 0.22;
       orb.outerMaterial.envMapIntensity = 0.85;
@@ -922,7 +967,7 @@ export class LavaLampTankEngine {
       orb.outerMaterial.color.set('#0f172a');
       orb.outerMaterial.metalness = 0.14;
       orb.outerMaterial.roughness = 0.52;
-      orb.outerMaterial.iridescence = 0.32;
+      orb.baseIridescence = 0.32;
       orb.outerMaterial.clearcoat = 0.22;
       orb.outerMaterial.clearcoatRoughness = 0.45;
       orb.outerMaterial.envMapIntensity = 0.95;
@@ -943,7 +988,7 @@ export class LavaLampTankEngine {
       orb.outerMaterial.color.set(theme.accentColor);
       orb.outerMaterial.metalness = 0.08;
       orb.outerMaterial.roughness = 0.14;
-      orb.outerMaterial.iridescence = 0.85;
+      orb.baseIridescence = 0.85;
       orb.outerMaterial.iridescenceIOR = 1.28;
       orb.outerMaterial.clearcoat = 0.95;
       orb.outerMaterial.clearcoatRoughness = 0.08;
@@ -963,7 +1008,7 @@ export class LavaLampTankEngine {
       orb.outerMaterial.color.set(theme.metalTint);
       orb.outerMaterial.metalness = 0.78;
       orb.outerMaterial.roughness = 0.10;
-      orb.outerMaterial.iridescence = 1.0;
+      orb.baseIridescence = 1.0;
       orb.outerMaterial.iridescenceIOR = 1.38;
       orb.outerMaterial.clearcoat = 1.0;
       orb.outerMaterial.clearcoatRoughness = 0.05;
@@ -983,7 +1028,11 @@ export class LavaLampTankEngine {
       orb.crownLens.visible = true;
     }
 
-    orb.outerMaterial.opacity = orb.baseOuterOpacity * orb.opacity;
+    const agedNorm = THREE.MathUtils.clamp((orb.currentSaturation - 0.22) / 0.78, 0, 1);
+    orb.outerMaterial.iridescence = orb.baseIridescence * THREE.MathUtils.lerp(0.35, 1.0, agedNorm);
+    orb.outerMaterial.opacity = orb.baseOuterOpacity * orb.opacity * orb.currentAgingOpacity;
+    orb.coreMaterial.opacity = orb.opacity * orb.currentAgingOpacity;
+    orb.collarMaterial.opacity = orb.opacity * orb.currentAgingOpacity;
     orb.outerMaterial.needsUpdate = true;
     orb.coreMaterial.needsUpdate = true;
     orb.collarMaterial.needsUpdate = true;
@@ -1567,6 +1616,7 @@ export class LavaLampTankEngine {
 
     // 5. Update Lava-Lamp Orbs with genuine, steady, very slow roaming across the tank
     const todayTargetY = -this.worldHalfH * 0.55;
+    const nowMs = Date.now();
 
     for (let i = 0; i < this.orbs.length; i++) {
       const orb = this.orbs[i];
@@ -1611,19 +1661,38 @@ export class LavaLampTankEngine {
         orb.videoRing.rotation.y -= dt * 0.08 * spinBoost;
       }
 
-      // Filter & deadline gentle luminance
+      // Filter, aging patina (gradual desaturation + translucency), & deadline gentle luminance
       const isFilteredOut =
         this.activeCategoryFilter !== null && orb.note.category !== this.activeCategoryFilter;
       orb.opacity = THREE.MathUtils.damp(orb.opacity, isFilteredOut ? 0.20 : 1.0, 5.0, dt);
-      orb.outerMaterial.opacity = orb.baseOuterOpacity * orb.opacity;
+
+      const aging = getBubbleAgingVisuals(orb.note, nowMs);
+      orb.currentSaturation = THREE.MathUtils.damp(orb.currentSaturation, aging.saturationMultiplier, 4.2, dt);
+      orb.currentAgingOpacity = THREE.MathUtils.damp(orb.currentAgingOpacity, aging.opacityMultiplier, 4.2, dt);
+      orb.currentEmissiveMul = THREE.MathUtils.damp(orb.currentEmissiveMul, aging.emissiveMultiplier, 4.2, dt);
+
+      orb.shaderUniforms.uSaturation.value = orb.currentSaturation;
+      const agedNorm = THREE.MathUtils.clamp((orb.currentSaturation - 0.22) / 0.78, 0, 1);
+      orb.outerMaterial.iridescence = orb.baseIridescence * THREE.MathUtils.lerp(0.35, 1.0, agedNorm);
+
+      orb.outerMaterial.opacity = orb.baseOuterOpacity * orb.opacity * orb.currentAgingOpacity;
+      orb.coreMaterial.opacity = orb.opacity * orb.currentAgingOpacity;
+      orb.coreMaterial.depthWrite = orb.coreMaterial.opacity > 0.97;
+      orb.collarMaterial.opacity = orb.opacity * orb.currentAgingOpacity;
+      (orb.todayRing.material as THREE.MeshBasicMaterial).opacity =
+        0.72 * orb.opacity * orb.currentAgingOpacity;
+      (orb.videoRing.material as THREE.MeshBasicMaterial).opacity =
+        0.75 * orb.opacity * orb.currentAgingOpacity;
+
       const deadlineInfo = getDeadlineInfo(orb.note.deadline);
       const bioBoost = this.midnightIntensity * 0.24;
       const urgencyGlow =
         deadlineInfo.urgencyLevel >= 3
           ? orb.baseCoreEmissive + bioBoost + 0.25 + Math.sin(this.elapsed * 1.4 + orb.thermalPhase) * 0.18
           : orb.baseCoreEmissive + bioBoost + this.heatIntensity * 0.16;
-      orb.coreMaterial.emissiveIntensity = urgencyGlow * orb.opacity;
-      orb.collarMaterial.emissiveIntensity = (0.25 + this.midnightIntensity * 0.35) * orb.opacity;
+      orb.coreMaterial.emissiveIntensity = urgencyGlow * orb.opacity * orb.currentEmissiveMul;
+      orb.collarMaterial.emissiveIntensity =
+        (0.25 + this.midnightIntensity * 0.35) * orb.opacity * orb.currentEmissiveMul;
 
       if (!orb.isDragging) {
         const boundX = Math.max(1.5, this.worldHalfW - finalRadius - 0.45);

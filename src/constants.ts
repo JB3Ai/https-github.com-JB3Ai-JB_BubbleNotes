@@ -1,6 +1,7 @@
 import {
   AppConfig,
   AppTheme,
+  BubbleAgingVisuals,
   BubbleCategory,
   BubbleColorId,
   BubbleImportance,
@@ -284,6 +285,39 @@ export function getFloatingAgeText(createdAt: number): string {
   return `${diffDays} days floating`;
 }
 
+// Helper: Calculate gradual visual aging (desaturation + slight translucency) over time
+export function getBubbleAgingVisuals(
+  note: Pick<BubbleNote, 'createdAt' | 'saturationRestoredAt'>,
+  nowMs: number = Date.now()
+): BubbleAgingVisuals {
+  const referenceTime = note.saturationRestoredAt
+    ? Math.max(note.createdAt, note.saturationRestoredAt)
+    : note.createdAt;
+  const ageMs = Math.max(0, nowMs - referenceTime);
+  const ageDays = ageMs / (1000 * 60 * 60 * 24);
+
+  // Subtle patina begins after ~6 hours and deepens steadily over 21 days
+  const progress = Math.min(1, Math.max(0, (ageDays - 0.25) / 20.75));
+  const agingFactor = Math.pow(progress, 0.85);
+
+  const saturationMultiplier = 1 - agingFactor * 0.78;
+  const opacityMultiplier = 1 - agingFactor * 0.38;
+  const emissiveMultiplier = 1 - agingFactor * 0.64;
+  const iridescenceMultiplier = 1 - agingFactor * 0.65;
+  const saturationPercent = Math.round(saturationMultiplier * 100);
+
+  return {
+    ageDays,
+    agingFactor,
+    saturationMultiplier,
+    opacityMultiplier,
+    emissiveMultiplier,
+    iridescenceMultiplier,
+    saturationPercent,
+    canRestore: agingFactor > 0.02,
+  };
+}
+
 // Helper: Format Deadline Countdown
 export function getDeadlineInfo(deadlineDateStr?: string): DeadlineInfo {
   if (!deadlineDateStr) {
@@ -408,6 +442,8 @@ export function mergeBubbleNotes(targetNote: BubbleNote, sourceNote: BubbleNote)
 
   const combinedIsToday = targetNote.isToday || sourceNote.isToday;
   const combinedVideo = targetNote.videoAttachment || sourceNote.videoAttachment;
+  const combinedRestoredAt =
+    Math.max(targetNote.saturationRestoredAt || 0, sourceNote.saturationRestoredAt || 0) || undefined;
 
   return {
     ...targetNote,
@@ -420,6 +456,7 @@ export function mergeBubbleNotes(targetNote: BubbleNote, sourceNote: BubbleNote)
     isToday: combinedIsToday,
     videoAttachment: combinedVideo,
     createdAt: Math.min(targetNote.createdAt, sourceNote.createdAt),
+    saturationRestoredAt: combinedRestoredAt,
   };
 }
 

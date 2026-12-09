@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
 import { AppTheme, BubbleMaterialStyle, BubbleNote, DriftSpeedPreset } from '../types';
-import { getBubbleTheme, getDeadlineInfo } from '../constants';
+import { getBubbleAgingVisuals, getBubbleTheme, getDeadlineInfo } from '../constants';
 import {
   LavaLampTankEngine,
   MergePreviewState,
@@ -270,6 +270,7 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
         <div className="absolute inset-0 pointer-events-none overflow-hidden z-10">
           {notes.map((note, idx) => {
             const bubbleTheme = getBubbleTheme(note);
+            const aging = getBubbleAgingVisuals(note);
             const deadline = getDeadlineInfo(note.deadline);
             const isSmall = note.importance <= 1;
 
@@ -304,6 +305,9 @@ export const TankCanvas = forwardRef<TankCanvasRef, TankCanvasProps>(
                   className="lava-orb-membrane w-full h-full flex items-center justify-center"
                   style={{
                     animationDelay: `${-((idx * 1.9) % 12).toFixed(2)}s`,
+                    opacity: Math.max(0.68, aging.opacityMultiplier),
+                    filter: `saturate(${aging.saturationMultiplier.toFixed(3)})`,
+                    transition: 'opacity 0.65s ease, filter 0.65s ease',
                   }}
                 >
                   <div className="lava-orb-squish w-full h-full border border-transparent flex flex-col items-center justify-center px-3 text-center">

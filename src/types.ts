@@ -37,11 +37,23 @@ export interface BubbleNote {
   color?: BubbleColorId;  // Iridescent liquid metal & aurora color
   importance: BubbleImportance;
   createdAt: number;      // Epoch timestamp
+  saturationRestoredAt?: number; // Last timestamp user restored full color saturation
   deadline?: string;      // ISO date string 'YYYY-MM-DD'
   isToday: boolean;       // In the Today Goal Zone
   completed: boolean;
   completedAt?: number;
   videoAttachment?: VideoAttachment;
+}
+
+export interface BubbleAgingVisuals {
+  ageDays: number;
+  agingFactor: number;
+  saturationMultiplier: number;
+  opacityMultiplier: number;
+  emissiveMultiplier: number;
+  iridescenceMultiplier: number;
+  saturationPercent: number;
+  canRestore: boolean;
 }
 
 export interface JellyfishColorMeta {

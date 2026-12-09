@@ -13,6 +13,7 @@ import {
   JELLYFISH_COLORS,
   JELLYFISH_COLOR_LIST,
   CATEGORY_DEFAULT_COLOR,
+  getBubbleAgingVisuals,
   getBubbleTheme,
   getFloatingAgeText,
   getDeadlineInfo,
@@ -33,6 +34,8 @@ import {
   Upload,
   Loader2,
   Split,
+  Sparkles,
+  Check,
 } from 'lucide-react';
 import { soundFx } from '../audio/soundEffects';
 
@@ -139,6 +142,7 @@ export const NoteModal: React.FC<NoteModalProps> = ({
   const importanceMeta =
     IMPORTANCE_LEVELS[isEditing ? editImportance : note.importance] || IMPORTANCE_LEVELS[3];
   const ageText = getFloatingAgeText(note.createdAt);
+  const aging = getBubbleAgingVisuals(note);
   const deadlineInfo = getDeadlineInfo(isEditing && hasDeadline ? editDeadline : note.deadline);
   const activeVideo = isEditing ? editVideo : note.videoAttachment;
 
@@ -158,6 +162,14 @@ export const NoteModal: React.FC<NoteModalProps> = ({
     onUpdateNote(updated);
     setIsEditing(false);
     soundFx.playPop(1.1);
+  };
+
+  const handleRestoreSaturation = () => {
+    onUpdateNote({
+      ...note,
+      saturationRestoredAt: Date.now(),
+    });
+    soundFx.playBirth();
   };
 
   const handleComplete = () => {
@@ -558,6 +570,55 @@ export const NoteModal: React.FC<NoteModalProps> = ({
                 <span>{deadlineInfo.badgeText || 'No deadline'}</span>
               </span>
             </div>
+          </div>
+
+          {/* Visual Patina & Restore Saturation Control */}
+          <div
+            id="note-aging-patina-panel"
+            className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-200">
+                  Visual Saturation
+                </span>
+                <span className="text-[11px] font-mono-tabular text-slate-300">
+                  {aging.saturationPercent}%
+                  {aging.canRestore
+                    ? ' · Aged patina'
+                    : note.saturationRestoredAt
+                    ? ' · Restored'
+                    : ' · Full glow'}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${aging.saturationPercent}%`,
+                    background: `linear-gradient(90deg, #94a3b8 0%, ${bubbleTheme.color} 55%, ${bubbleTheme.accentColor} 100%)`,
+                    opacity: aging.opacityMultiplier,
+                  }}
+                />
+              </div>
+            </div>
+
+            {aging.canRestore ? (
+              <button
+                id="btn-restore-saturation"
+                type="button"
+                onClick={handleRestoreSaturation}
+                className="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+                <span>Restore Saturation</span>
+              </button>
+            ) : (
+              <span className="px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] font-medium text-slate-400 flex items-center gap-1.5 shrink-0">
+                <Check className="w-3 h-3 text-emerald-400" />
+                <span>{note.saturationRestoredAt ? 'Restored' : 'Vibrant'}</span>
+              </span>
+            )}
           </div>
 
           {/* Today Status */}
